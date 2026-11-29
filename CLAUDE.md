@@ -5,7 +5,7 @@ with capos, transposing, scale/chord highlighting and plucked-string sounds. The
 Python but new to app development: explain tooling steps plainly and give exact commands.
 
 ## Environment (owner's Windows PC)
-- Repo: `D:\dev\banjo_tuning` (GitHub: BanzaiOtis/banjo_tuning, public). Changes go straight to `main`.
+- Repo: `D:\dev\banjo_tuning` (GitHub: BanzaiOtis/banjo_tuning, public). Work happens on feature branches (see Git workflow).
 - Python env: Anaconda, `conda activate banjo` (Python 3.12, `flet[all]`, `flet-audio`). Use Anaconda Prompt (cmd).
 - Run on PC: `flet run src/main.py` · phone preview: `flet run --android src/main.py` (Flet app, same Wi-Fi)
 - Build: `python tools/build_apk.py` from the repo root → `build\apk\`. App ID `com.otis.banjotuning`.
@@ -30,6 +30,16 @@ Python but new to app development: explain tooling steps plainly and give exact 
 - `src/settings_store.py` remembered settings (settings.json) · `src/version.py` version shown in About
 - `src/assets/tones/nNN.wav` one sound per MIDI note (33–109), made by `tools/make_tones.py` (44.1 kHz)
 - `tests/test_*.py` plain-Python tests, no Flet needed; GitHub Actions runs them on every push
+
+## Git workflow
+- `main` must always be releasable: never commit feature or UI work directly to it.
+- One short-lived branch per feature or change, made from an up-to-date `main`, named
+  `feature/<name>`, `ui/<name>` or `fix/<name>` (e.g. `feature/chord-diagrams`). No long-lived `dev` branch.
+- Commit freely on the branch. When it works (tests pass; checked in the Flet preview or a dev APK),
+  push it and open a pull request into `main`. GitHub Actions runs the tests on the PR.
+- The owner reviews and merges the PR (or tells Claude to). Abandoned ideas: just delete the branch.
+- Delete the branch after merging. Tag releases on `main` (e.g. `v0.4.0`) after building them.
+- Small docs-only edits (README, CLAUDE.md) may go straight to `main` if the owner says so.
 
 ## Rules
 - Run every `tests/test_*.py` before committing.
