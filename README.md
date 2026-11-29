@@ -20,8 +20,10 @@ banjo_tuning/
     assets/tones/       one short plucked-string sound per pitch (n48.wav = MIDI note 48 = C3)
   tools/
     make_tones.py       regenerates the sound files; tweak its settings to change the sound
-    build_apk.py        builds the APK signed with your release key (see "Signing key"); --dev for a test copy
+    build_apk.py        builds the APK signed with your release key (see "Signing key");
+                        --play for the Google Play bundle (.aab), --dev for a test copy
   tests/                checks for the logic modules (GitHub runs them on every push)
+  PRIVACY.md            the privacy policy (Google Play links to it)
   .github/workflows/    the GitHub "Tests" job
 ```
 
@@ -160,3 +162,41 @@ for each field instead, filling skipped ones with "Unknown").
 
 Builds up to 0.3.0 were signed with the debug key, so switching to this key needs one uninstall
 and reinstall on each phone.
+
+## Publishing on Google Play
+
+Play takes an **AAB** (Android App Bundle), not an APK: `python tools/build_apk.py --play`
+→ `build\aab\banjotuning.aab`, signed with the same release key. Phones can't install an AAB
+directly; Play turns it into a download sized for each phone (about a third of the APK).
+
+**Decide before the first upload (can't be changed afterwards):**
+- [ ] The app ID `com.otis.banjotuning` is permanent once the app is on Play.
+- [ ] Who holds the final signing key. Play re-signs apps with a key Google keeps
+      ("Play App Signing"), and your key becomes the **upload key**. If you'll keep posting APKs on GitHub
+      too, choose to **use your existing key** when Play asks, so Play and GitHub copies can update each
+      other; otherwise people switching between them would have to uninstall first.
+
+**Start early (these take calendar time):**
+- [ ] Create a personal Google Play developer account: one-time US$25 fee plus identity verification (days).
+- [ ] Find **at least 12 testers** (each needs a Google account and an Android phone). New personal accounts
+      must run a **closed test** with 12+ testers opted in for **14 days in a row** before Play allows a
+      public release.
+
+**Store listing and Play Console forms:**
+- [ ] Privacy policy URL: https://github.com/BanzaiOtis/banjo_tuning/blob/main/PRIVACY.md
+      (check GitHub Issues is turned on, since the policy points to it for contact).
+- [ ] Data safety form: the app collects and shares **no data**.
+- [ ] Content rating questionnaire, target audience, app category (Music & Audio).
+- [ ] Graphics: 512×512 icon, 1024×500 feature graphic, at least 2 phone screenshots.
+- [ ] Short and full description.
+
+**Each Play release:**
+1. Bump the version and build number as in **Releasing a new version** (Play rejects a build number
+   it has already seen). The first public release is planned as **1.0.0**.
+2. `python tools/build_apk.py --play`, then upload `build\aab\banjotuning.aab` in Play Console,
+   first to the **internal testing** track (installs from Play on your own phone), then promote it.
+3. Paste the release's changes into "What's new".
+
+Play also requires apps to target a recent Android version (currently Android 16 / API 36 for new
+apps and updates). Flet sets this; keeping Flet up to date (`pip install -U "flet[all]" flet-audio`)
+about once a year keeps the app eligible.

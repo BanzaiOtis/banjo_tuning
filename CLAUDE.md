@@ -12,6 +12,9 @@ Python but new to app development: explain tooling steps plainly and give exact 
   It prompts for the key password and runs `flet build apk` signed with the release key
   `%USERPROFILE%\keys\banjotuning-upload.jks` (alias `upload`, outside the repo), then checks the signer.
   Plain `flet build apk` signs with the debug key: don't use it for releases. Builds up to 0.3.0 were debug-signed.
+- Play bundle: `python tools/build_apk.py --play` → `build\aab\banjotuning.aab`, release-signed (password).
+  Google Play is the eventual goal: README "Publishing on Google Play" is the checklist; `PRIVACY.md` is
+  the policy Play links to, so update it if the app ever collects data, uses the network or adds permissions.
 - Dev APK: `python tools/build_apk.py --dev` → `build\apk-dev\banjotuning-dev.apk`, debug-signed, no password, app ID
   `com.otis.banjotuning.dev` named "Banjo Tuning (dev)": installs alongside the release app. Claude can run it.
   Prefer the Flet preview for everyday checks; dev APKs for things the preview can't show (e.g. sound).
