@@ -22,6 +22,7 @@ from fretboard import (
     note_name,
     open_midi,
     pretty,
+    string_offsets,
     transposed_names,
     tuning_code,
     under_capo,
@@ -92,7 +93,8 @@ def main(page: ft.Page):
     state.update(
         picks=[],               # pitch classes you've tapped, in order (each gets its own colour)
         transposing=False,      # transpose mode: dragging the neck shifts the tuning
-        drag=0.0,               # drag distance not yet turned into a semitone step
+        target="all",           # what transposing moves: "all" strings, or one string number (5..1)
+        drag=0.0,              # drag distance not yet turned into a semitone step
         panel_open=False,       # settings panel expanded?
         view="board",           # "board", "manage" (Manage tunings) or "about"
         editing=None,           # tuning being added/edited: {"old_name", "name", "notes", "error"}
@@ -102,21 +104,35 @@ def main(page: ft.Page):
     if not (state["tuning_key"] in {e.key for e in store.all_entries()} and store.is_visible(state["tuning_key"])):
         state["tuning_key"] = store.visible_entries()[0].key
         state["flats"] = uses_flats(store.strings_for(state["tuning_key"]))
-        state["transpose"] = 0
+        state.update(transpose=0, string_shifts=[0] * 5)
     last_saved = {"settings": dict(saved)}
     cache = {"highlight": set(), "sounding": {}}   # worked out once per redraw
 
     def current_strings():
         return store.strings_for(state["tuning_key"])
 
+    def retuned():
+        """True if any string has been transposed on its own."""
+        return any(state["string_shifts"])
+
+    def clear_transposition():
+        # Always a new list: remember_settings() spots changes by comparing with the last saved copy.
+        state.update(transpose=0, string_shifts=[0] * 5, target="all")
+
     def shown_strings():
         """The current tuning with any transposition applied, spelled with sharps or flats."""
-        if state["transpose"] == 0:
+        if state["transpose"] == 0 and not retuned():
             return list(current_strings())
-        return transposed_names(current_strings(), state["transpose"], state["flats"])
+        return transposed_names(current_strings(), state["transpose"], state["flats"], state["string_shifts"])
 
     def entry_name():
         return state["tuning_key"].split(":", 1)[1]
+
+    def shown_name():
+        """'Open G', 'Open G +2', 'Open G retuned' or 'Open G retuned +2'."""
+        name = entry_name() + (" retuned" if retuned() else "")
+        t = state["transpose"]
+        return f"{name} {t:+d}" if t else name
 
     def persist():
         try:
@@ -220,7 +236,7 @@ def main(page: ft.Page):
         if key and not key.startswith("hdr:"):   # ignore taps on the group headings
             state["tuning_key"] = key
             state["flats"] = uses_flats(current_strings())
-            state["transpose"] = 0
+            clear_transposition()
         render()
 
     def on_fifth_start_select(e):
@@ -277,11 +293,24 @@ def main(page: ft.Page):
         """Drag one fret's length = one semitone."""
         return (SIDE_W + 2) if state["orientation"] == "Sideways" else (CELL_HEIGHT + 2)
 
+    def target_offset():
+        """How far the current target (all strings, or one string) is transposed."""
+        if state["target"] == "all":
+            return state["transpose"]
+        return state["string_shifts"][STRING_ORDER.index(state["target"])]
+
     def set_transpose(value):
+        """Move the current target: all strings together, or just the chosen string."""
         value = max(-TRANSPOSE_RANGE, min(TRANSPOSE_RANGE, value))
-        if value != state["transpose"]:
+        if value == target_offset():
+            return
+        if state["target"] == "all":
             state["transpose"] = value
-            render()
+        else:
+            shifts = list(state["string_shifts"])   # a new list, so the change gets saved
+            shifts[STRING_ORDER.index(state["target"])] = value
+            state["string_shifts"] = shifts
+        render()
 
     def on_transposing_change(e):
         state["transposing"] = e.control.value
@@ -289,14 +318,23 @@ def main(page: ft.Page):
             state["panel_open"] = False   # collapse settings so more of the neck shows
         render()
 
+    def on_target_click(e):
+        state["target"] = e.control.data
+        render()
+
     def transpose_down(e):
-        set_transpose(state["transpose"] - 1)
+        set_transpose(target_offset() - 1)
 
     def transpose_up(e):
-        set_transpose(state["transpose"] + 1)
+        set_transpose(target_offset() + 1)
 
     def transpose_reset(e):
-        set_transpose(0)
+        # With "All" picked, undo everything; with one string picked, just that string.
+        if state["target"] == "all":
+            state.update(transpose=0, string_shifts=[0] * 5)
+            render()
+        else:
+            set_transpose(0)
 
     def on_drag_start(e):
         state["drag"] = 0.0
@@ -310,14 +348,12 @@ def main(page: ft.Page):
         steps = int(state["drag"] / step_px())   # whole frets dragged so far (sign = direction)
         if steps:
             state["drag"] -= steps * step_px()
-            set_transpose(state["transpose"] - steps)
+            set_transpose(target_offset() - steps)
 
     def save_transposed(e):
-        t = state["transpose"]
         state.update(
             view="manage", confirm_delete=None, message="",
-            editing={"old_name": None, "name": f"{entry_name()} {t:+d}" if t else entry_name(),
-                     "notes": shown_strings(), "error": ""},
+            editing={"old_name": None, "name": shown_name(), "notes": shown_strings(), "error": ""},
         )
         render()
 
@@ -380,7 +416,7 @@ def main(page: ft.Page):
         # Switch to a new tuning, or follow a renamed one that was showing.
         if ed["old_name"] is None or state["tuning_key"] == key_for("custom", ed["old_name"]):
             if ed["old_name"] is None:
-                state["transpose"] = 0   # the new tuning already has any transposition built in
+                clear_transposition()   # the new tuning already has any transposition built in
                 state["transposing"] = False
             state["tuning_key"] = new_key
             state["flats"] = uses_flats(current_strings())
@@ -488,18 +524,22 @@ def main(page: ft.Page):
         content=ft.Row([ft.Icon(ft.Icons.TUNE, size=20), summary_text, clear_button, expand_icon]),
     )
     transpose_label = ft.Text(size=15, weight=ft.FontWeight.BOLD, expand=True, text_align=ft.TextAlign.CENTER)
+    target_row = ft.Row(spacing=4)   # All · 5th · 4th · 3rd · 2nd · 1st: what swipes and −/+ move
     transpose_bar = ft.Container(
         visible=False,
         bgcolor=WOOD_DARK,
         border_radius=8,
-        padding=ft.Padding(4, 2, 4, 2),
-        content=ft.Row([
-            ft.IconButton(icon=ft.Icons.REMOVE, tooltip="Down a semitone", on_click=transpose_down),
-            transpose_label,
-            ft.IconButton(icon=ft.Icons.ADD, tooltip="Up a semitone", on_click=transpose_up),
-            ft.IconButton(icon=ft.Icons.RESTART_ALT, tooltip="Reset", on_click=transpose_reset),
-            ft.IconButton(icon=ft.Icons.SAVE, tooltip="Save as custom tuning", on_click=save_transposed),
-        ], spacing=0),
+        padding=ft.Padding(4, 2, 4, 6),
+        content=ft.Column([
+            ft.Row([
+                ft.IconButton(icon=ft.Icons.REMOVE, tooltip="Down a semitone", on_click=transpose_down),
+                transpose_label,
+                ft.IconButton(icon=ft.Icons.ADD, tooltip="Up a semitone", on_click=transpose_up),
+                ft.IconButton(icon=ft.Icons.RESTART_ALT, tooltip="Reset", on_click=transpose_reset),
+                ft.IconButton(icon=ft.Icons.SAVE, tooltip="Save as custom tuning", on_click=save_transposed),
+            ], spacing=0),
+            target_row,
+        ], spacing=2),
     )
 
     # ---------- the neck: vertical ----------
@@ -609,19 +649,41 @@ def main(page: ft.Page):
 
     def open_string_label(string_no, **size):
         midi = cache["sounding"][string_no]
+        # In transpose mode, the string that swipes will move stands out.
+        chosen = state["transposing"] and state["target"] == string_no
         return ft.Container(
             alignment=CENTER, ink=fta is not None, data=midi,
+            bgcolor=MARKER if chosen else None, border_radius=6,
             on_click=on_open_string_click if fta else None,
             content=ft.Column(
                 spacing=0,
                 horizontal_alignment=ft.CrossAxisAlignment.CENTER,
                 controls=[
-                    ft.Text(STRING_LABELS[string_no], size=11),
-                    ft.Text(label_for(midi), size=16, weight=ft.FontWeight.BOLD),
+                    ft.Text(STRING_LABELS[string_no], size=11, color=PICK_TEXT if chosen else None),
+                    ft.Text(label_for(midi), size=16, weight=ft.FontWeight.BOLD,
+                            color=PICK_TEXT if chosen else None),
                 ],
             ),
             **size,
         )
+
+    def target_button(target, text):
+        """One of the All / 5th ... 1st buttons in the transpose bar."""
+        chosen = state["target"] == target
+        return ft.Container(
+            expand=1, height=32, alignment=CENTER, border_radius=6, ink=True,
+            bgcolor=MARKER if chosen else WOOD, data=target, on_click=on_target_click,
+            content=ft.Text(text, size=12, color=PICK_TEXT if chosen else TEXT,
+                            weight=ft.FontWeight.BOLD if chosen else ft.FontWeight.NORMAL,
+                            max_lines=1, no_wrap=True),
+        )
+
+    def target_buttons():
+        buttons = [target_button("all", "All")]
+        for i, s in enumerate(STRING_ORDER):
+            shift = state["string_shifts"][i]
+            buttons.append(target_button(s, f"{STRING_LABELS[s]} {shift:+d}" if shift else STRING_LABELS[s]))
+        return buttons
 
     def draw_vertical(rows):
         header.controls = [strum_button(FRET_COL_WIDTH, 40)] + [
@@ -769,7 +831,7 @@ def main(page: ft.Page):
         if state["tuning_key"] not in visible_keys:
             state["tuning_key"] = visible_keys[0]
             state["flats"] = uses_flats(current_strings())
-            state["transpose"] = 0
+            clear_transposition()
         remember_settings()
 
         strings = current_strings()
@@ -800,7 +862,10 @@ def main(page: ft.Page):
         settings_bar.visible = on_board
         settings_panel.visible = state["panel_open"] and on_board
         transpose_bar.visible = state["transposing"] and on_board
-        transpose_label.value = f"{t:+d}  ({tuning_code(shown_strings())})" if t else f"0  ({tuning_code(strings)})"
+        offset = target_offset()
+        target = "All" if state["target"] == "all" else STRING_LABELS[state["target"]]
+        transpose_label.value = f"{target} {offset:+d}  ({tuning_code(shown_strings())})".replace("+0", "0")
+        target_row.controls = target_buttons()
         header.visible = on_board and not sideways
         board_area.visible = on_board and not sideways
         side_area.visible = on_board and sideways
@@ -821,8 +886,7 @@ def main(page: ft.Page):
             extras.append(f"Intervals from {root_name()}")
         if state["tones"]:
             extras.append("♪")
-        name = f"{entry_name()} {t:+d}" if t else entry_name()
-        summary_text.value = "  ·  ".join([f"{name} ({tuning_code(shown_strings())})"] + extras)
+        summary_text.value = "  ·  ".join([f"{shown_name()} ({tuning_code(shown_strings())})"] + extras)
         expand_icon.icon = ft.Icons.EXPAND_LESS if state["panel_open"] else ft.Icons.EXPAND_MORE
 
         if view == "manage":
@@ -830,15 +894,16 @@ def main(page: ft.Page):
         elif view == "about":
             about_view.controls = about_controls()
         else:
-            rows = build_fretboard(strings, NUM_FRETS, state["fifth_start"], t)
+            rows = build_fretboard(strings, NUM_FRETS, state["fifth_start"], t, state["string_shifts"])
             cache["highlight"] = highlight_set(state["highlight"], state["root"], state["scale"], state["chord"])
 
-            def sounding(s, note):
+            def sounding(s, note, offset):
                 """What a string sounds when played 'open': with a capo, that's the note at the capo."""
                 c = state["fifth_capo"] if s == 5 else state["capo"]
-                return rows[c][s] if c else open_midi(note, s) + t
+                return rows[c][s] if c else open_midi(note, s) + offset
 
-            cache["sounding"] = {s: sounding(s, note) for s, note in zip(STRING_ORDER, strings)}
+            offsets = string_offsets(t, state["string_shifts"])
+            cache["sounding"] = {s: sounding(s, note, off) for s, note, off in zip(STRING_ORDER, strings, offsets)}
             if sideways:
                 draw_sideways(rows)
             else:

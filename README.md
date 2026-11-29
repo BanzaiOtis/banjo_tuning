@@ -115,6 +115,12 @@ Sound needs the `flet-audio` package. Without it the sound options are greyed ou
 Turn on **Transpose mode** in the settings panel, then drag the fretboard up or down: each fret's worth
 of drag moves every string up or down a semitone, keeping the intervals (or use the − / + buttons).
 The bar shows the shift and the resulting tuning; ⟲ resets it and 💾 saves it as a custom tuning.
+
+To retune a single string, tap its button in the row under the bar (**5th**, **4th**, **3rd**, **2nd**, **1st**):
+drags and − / + then move only that string, and its name is highlighted at the top of the neck. Tap **All** to
+move every string together again. Each string's own shift is shown on its button and adds to the All shift.
+With **All** picked, ⟲ undoes everything; with a string picked, it resets just that string.
+
 While the mode is on, dragging transposes instead of scrolling; turn it off to scroll again
 (the transposition stays applied).
 

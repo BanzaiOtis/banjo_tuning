@@ -21,7 +21,8 @@ def test_defaults_when_no_file():
 def test_round_trip():
     path = temp_path()
     s = dict(settings_store.DEFAULTS, capo=3, highlight="Chord", chord="7", root=2, volume=0.5,
-             orientation="Sideways", labels="Intervals", tuning_key="custom:Mine")
+             orientation="Sideways", labels="Intervals", tuning_key="custom:Mine",
+             transpose=2, string_shifts=[0, -2, 0, 1, 0])
     settings_store.save(s, path)
     assert settings_store.load(path) == s
 
@@ -30,8 +31,9 @@ def test_bad_values_fall_back():
     path = temp_path()
     with open(path, "w") as f:
         json.dump({"capo": 99, "volume": "loud", "flats": 1, "scale": "Nope", "root": 4,
-                   "fifth_start": 7, "fifth_capo": 5}, f)
+                   "fifth_start": 7, "fifth_capo": 5, "string_shifts": [0, 1, 99, 0, 0]}, f)
     s = settings_store.load(path)
+    assert s["string_shifts"] == [0, 0, 0, 0, 0]   # one shift out of range, so all dropped
     assert s["capo"] == 0 and s["volume"] == 0.8 and s["flats"] is False and s["scale"] == "Major"
     assert s["root"] == 4 and s["fifth_start"] == 7
     assert s["fifth_capo"] == 0          # below where the 5th string starts, so dropped

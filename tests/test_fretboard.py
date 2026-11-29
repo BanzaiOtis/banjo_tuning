@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from fretboard import at_capo, build_fretboard, fifth_capo_choices, transposed_names, note_name, open_midi, pitch_class, tuning_code, under_capo  # noqa: E402
+from fretboard import at_capo, build_fretboard, fifth_capo_choices, transposed_names, note_name, open_midi, pitch_class, string_offsets, tuning_code, under_capo  # noqa: E402
 from tunings import TUNINGS  # noqa: E402
 
 
@@ -91,6 +91,21 @@ def test_transpose():
     assert up2[0][4] == plain[0][4] + 2 == 52          # E3, not snapped to another octave
     assert up2[5][5] == plain[5][5] + 2                 # 5th string moves too
     assert build_fretboard(TUNINGS["Open G"], transpose=-3)[3][1] == plain[0][1]  # same note, 3 frets up
+
+
+def test_string_shifts():
+    assert string_offsets() == [0, 0, 0, 0, 0]
+    assert string_offsets(2, (0, 0, -1, 0, 0)) == [2, 2, 1, 2, 2]
+    # Open G -> Double C: 4th string down 2 (D->C), 2nd string up 1 (B->C)
+    assert transposed_names(TUNINGS["Open G"], 0, shifts=(0, -2, 0, 1, 0)) == ["G", "C", "G", "C", "D"]
+    # ...and everything up 2 as well
+    assert transposed_names(TUNINGS["Open G"], 2, shifts=(0, -2, 0, 1, 0)) == ["A", "D", "A", "D", "E"]
+    plain = build_fretboard(TUNINGS["Open G"])
+    board = build_fretboard(TUNINGS["Open G"], transpose=1, shifts=(0, -2, 0, 1, 0))
+    assert board[0][4] == plain[0][4] - 1             # 4th: +1 all, -2 own
+    assert board[0][2] == plain[0][2] + 2             # 2nd: +1 all, +1 own
+    assert board[3][3] == plain[3][3] + 1             # 3rd: only the all-strings amount
+    assert board[5][5] == plain[5][5] + 1 and board[4][5] is None   # 5th string still starts at fret 5
 
 
 def test_tuning_code():

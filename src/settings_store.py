@@ -22,6 +22,7 @@ DEFAULTS = {
     "capo": 0,
     "fifth_capo": 0,
     "transpose": 0,
+    "string_shifts": [0, 0, 0, 0, 0],   # each string's own transposition, 5th string first
     "tones": False,
     "volume": 0.8,
     "ring": "Full",
@@ -51,6 +52,8 @@ VALIDATORS = {
     "capo": lambda v: _int_in(v, CAPO_CHOICES),
     "fifth_capo": lambda v: _int_in(v, range(0, NUM_FRETS + 1)),
     "transpose": lambda v: _int_in(v, range(-TRANSPOSE_RANGE, TRANSPOSE_RANGE + 1)),
+    "string_shifts": lambda v: isinstance(v, list) and len(v) == 5 and all(
+        _int_in(x, range(-TRANSPOSE_RANGE, TRANSPOSE_RANGE + 1)) for x in v),
     "tones": lambda v: isinstance(v, bool),
     "volume": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool) and 0 <= v <= 1,
     "ring": lambda v: v in RING_CHOICES,
@@ -67,6 +70,7 @@ VALIDATORS = {
 def load(path: str | None = None) -> dict:
     """Saved settings merged over the defaults; bad or missing values use the default."""
     settings = dict(DEFAULTS)
+    settings["string_shifts"] = list(DEFAULTS["string_shifts"])   # a copy, never the shared default
     try:
         with open(path or default_path(), encoding="utf-8") as f:
             saved = json.load(f)
