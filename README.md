@@ -20,6 +20,7 @@ banjo_tuning/
     assets/tones/       one short plucked-string sound per pitch (n48.wav = MIDI note 48 = C3)
   tools/
     make_tones.py       regenerates the sound files; tweak its settings to change the sound
+    build_apk.py        builds the APK signed with your release key (see "Signing key"); --dev for a test copy
   tests/                checks for the logic modules (GitHub runs them on every push)
   .github/workflows/    the GitHub "Tests" job
 ```
@@ -55,6 +56,11 @@ A phone-shaped window opens. Leave it open: **saving a change to a .py file relo
 
 To preview on your phone instead, run `flet run --android src/main.py` and scan the QR code with the
 Flet app (phone and PC on the same Wi-Fi).
+
+To try a real APK on your phone (e.g. for sound, which can behave differently in the Flet app),
+build a **dev copy**: `python tools/build_apk.py --dev` (no password; output: `build\apk-dev\banjotuning-dev.apk`).
+It's a separate app called "Banjo Tuning (dev)" that installs **alongside** the real one,
+so you can reinstall or uninstall it freely. It has its own saved tunings and settings.
 
 Check the logic: run any file in `tests/`, e.g. `python tests/test_fretboard.py`.
 GitHub also runs all of them after every push: see the ✓ / ✗ next to each commit, or the **Actions** tab.
@@ -121,7 +127,36 @@ Each release has two numbers in `pyproject.toml`:
 Steps:
 1. Bump both numbers in `pyproject.toml` **and** `src/version.py` (the About screen reads that one;
    the tests fail if they don't match), commit and push (or ask Claude to).
-2. Pull in GitHub Desktop, then build: `flet build apk`
+2. Pull in GitHub Desktop, then build the signed APK: `python tools/build_apk.py`
+   (it asks for the signing key's password; see **Signing key** below).
+   Don't use plain `flet build apk` for releases: it silently signs with Android's debug key.
 3. Install and test the APK on your phone.
 4. On GitHub: **Releases → Draft a new release**, create tag `vX.Y.Z` on `main`, describe the changes,
    attach the APK (renamed e.g. `banjo_tuning-0.2.0.apk`), and publish.
+
+## Signing key
+
+Android only installs an update over the app if both are signed with the **same key**.
+Lose the key (or its password) and every phone has to uninstall the app (losing saved tunings and settings)
+before it can install a new version. So the key is created once and backed up.
+
+- The key file is `%USERPROFILE%\keys\banjotuning-upload.jks`, deliberately **outside the repo**
+  (the repo is public; `.gitignore` also blocks `*.jks` as a safety net).
+  To keep it elsewhere, set the `FLET_ANDROID_SIGNING_KEY_STORE` environment variable to its full path.
+- Its alias is `upload`. The password is never saved anywhere: `tools/build_apk.py` asks for it each build.
+- **Back up both** the `.jks` file (cloud drive, USB stick) and the password (a password manager).
+
+Creating the key (one time only), in Anaconda Prompt:
+
+```
+mkdir "%USERPROFILE%\keys"
+"%USERPROFILE%\java\17.0.13+11\bin\keytool.exe" -genkeypair -v -keystore "%USERPROFILE%\keys\banjotuning-upload.jks" -alias upload -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Banjo Tuning Helper, O=Otis"
+```
+
+It asks for a password (twice). `-dname` is the "Signed by" label stored in the certificate:
+**anyone can read it from a published APK**, so choose what you're happy to show. `CN` is a name,
+`O` an organisation; include only the fields you want (leave out `-dname` and keytool asks
+for each field instead, filling skipped ones with "Unknown").
+
+Builds up to 0.3.0 were signed with the debug key, so switching to this key needs one uninstall
+and reinstall on each phone.
