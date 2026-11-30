@@ -67,9 +67,24 @@ def tuning_code(strings) -> str:
 TRANSPOSE_RANGE = 12   # how far transpose mode goes each way, in semitones
 
 
-def transposed_names(strings, semitones: int, use_flats: bool = False) -> list[str]:
-    """('G','D','G','B','D'), +2 -> ['A','E','A','C#','E']: every string moved by the same amount."""
-    return [note_name(pitch_class(n) + semitones, use_flats) for n in strings]
+NO_SHIFTS = (0, 0, 0, 0, 0)
+
+
+def string_offsets(transpose: int = 0, shifts=None) -> list[int]:
+    """How far each string (5th to 1st) moves: the all-strings amount plus that string's own shift.
+
+    0, (0, 0, 0, 0, 0) -> [0, 0, 0, 0, 0];  2, (0, 0, -1, 0, 0) -> [2, 2, 1, 2, 2]
+    """
+    return [transpose + s for s in (shifts or NO_SHIFTS)]
+
+
+def transposed_names(strings, semitones: int, use_flats: bool = False, shifts=None) -> list[str]:
+    """('G','D','G','B','D'), +2 -> ['A','E','A','C#','E']: every string moved by the same amount.
+
+    `shifts` (one per string, 5th first) moves strings individually on top of that.
+    """
+    return [note_name(pitch_class(n) + off, use_flats)
+            for n, off in zip(strings, string_offsets(semitones, shifts))]
 
 
 def open_midi(open_note: str, string_number: int) -> int:
@@ -95,15 +110,17 @@ def fretted_midi(open_note: str, string_number: int, fret: int,
 
 
 def build_fretboard(strings, num_frets: int = NUM_FRETS,
-                    fifth_start: int = DEFAULT_FIFTH_START, transpose: int = 0):
+                    fifth_start: int = DEFAULT_FIFTH_START, transpose: int = 0, shifts=None):
     """Return one dict per fret (0 = open), mapping string number -> MIDI number or None.
 
     `strings` is the tuning written 5th string first, e.g. ("G", "D", "G", "B", "D").
-    `transpose` raises (or, if negative, lowers) every string by that many semitones.
+    `transpose` raises (or, if negative, lowers) every string by that many semitones;
+    `shifts` (one per string, 5th first) adds each string's own amount on top.
     """
     open_notes = dict(zip(STRING_ORDER, strings))
+    offsets = dict(zip(STRING_ORDER, string_offsets(transpose, shifts)))
     return [
-        {s: fretted_midi(open_notes[s], s, fret, fifth_start, transpose) for s in STRING_ORDER}
+        {s: fretted_midi(open_notes[s], s, fret, fifth_start, offsets[s]) for s in STRING_ORDER}
         for fret in range(num_frets + 1)
     ]
 
