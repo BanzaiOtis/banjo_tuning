@@ -129,10 +129,11 @@ def main(page: ft.Page):
         return state["tuning_key"].split(":", 1)[1]
 
     def shown_name():
-        """'Open G', 'Open G +2', 'Open G retuned' or 'Open G retuned +2'."""
-        name = entry_name() + (" retuned" if retuned() else "")
+        """'Open G', 'Open G +2' (every string moved the same) or 'Open G retuned' (strings moved differently)."""
+        if retuned():
+            return entry_name() + " retuned"
         t = state["transpose"]
-        return f"{name} {t:+d}" if t else name
+        return f"{entry_name()} {t:+d}" if t else entry_name()
 
     def persist():
         try:
@@ -667,22 +668,27 @@ def main(page: ft.Page):
             **size,
         )
 
-    def target_button(target, text):
+    def target_button(target, text, stands_out=False):
         """One of the All / 5th ... 1st buttons in the transpose bar."""
         chosen = state["target"] == target
         return ft.Container(
             expand=1, height=32, alignment=CENTER, border_radius=6, ink=True,
             bgcolor=MARKER if chosen else WOOD, data=target, on_click=on_target_click,
-            content=ft.Text(text, size=12, color=PICK_TEXT if chosen else TEXT,
-                            weight=ft.FontWeight.BOLD if chosen else ft.FontWeight.NORMAL,
+            content=ft.Text(text, size=12, color=PICK_TEXT if chosen else (MARKER if stands_out else TEXT),
+                            weight=ft.FontWeight.BOLD if (chosen or stands_out) else ft.FontWeight.NORMAL,
                             max_lines=1, no_wrap=True),
         )
 
+    def offset_text(label, net):
+        return f"{label} {net:+d}" if net else label
+
     def target_buttons():
+        """All, then each string with its net shift from the original tuning. Strings moved
+        differently from the rest (they have their own shift) are coloured so they stand out."""
         buttons = [target_button("all", "All")]
-        for i, s in enumerate(STRING_ORDER):
-            shift = state["string_shifts"][i]
-            buttons.append(target_button(s, f"{STRING_LABELS[s]} {shift:+d}" if shift else STRING_LABELS[s]))
+        nets = string_offsets(state["transpose"], state["string_shifts"])
+        for s, net, own in zip(STRING_ORDER, nets, state["string_shifts"]):
+            buttons.append(target_button(s, offset_text(STRING_LABELS[s], net), stands_out=own != 0))
         return buttons
 
     def draw_vertical(rows):
@@ -862,9 +868,11 @@ def main(page: ft.Page):
         settings_bar.visible = on_board
         settings_panel.visible = state["panel_open"] and on_board
         transpose_bar.visible = state["transposing"] and on_board
-        offset = target_offset()
-        target = "All" if state["target"] == "all" else STRING_LABELS[state["target"]]
-        transpose_label.value = f"{target} {offset:+d}  ({tuning_code(shown_strings())})".replace("+0", "0")
+        if state["target"] == "all":
+            target = "All"
+        else:   # the chosen string's net shift from the original tuning
+            target = offset_text(STRING_LABELS[state["target"]], t + target_offset())
+        transpose_label.value = f"{target}  ({tuning_code(shown_strings())})"
         target_row.controls = target_buttons()
         header.visible = on_board and not sideways
         board_area.visible = on_board and not sideways
